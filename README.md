@@ -118,35 +118,35 @@ There is no route table to publish: `req` is never dereferenced, so the method, 
 
 ### Request
 
-Every request is accepted and none of it is read [server (1).js:3-4]. The service cannot distinguish `GET /` from `POST /anything?x=1` or `PATCH /deep/path`, so no method, path, query string, header or body has a meaning, and there are no request parameters, no authentication headers and no content negotiation to satisfy [server (1).js:3-4].
+Every request is accepted and none of it is read [server (1).js:3-4]. The handler cannot distinguish `GET /` from `POST /anything?x=1` or `PATCH /deep/path`, so no method, path, query string, header or body means anything to it, and there are no request parameters, no authentication headers and no content negotiation to satisfy [server (1).js:3-4]. That is a statement about the handler, not about the whole service: Node's core `http` layer inspects the request around it, and the only request header that changes the reply's header set is `Connection`, which that layer honours for connection handling without the application taking part, while the `HEAD` method and the HTTP/1.0 protocol version change the reply for the same reason [server (1).js:3-4]. The three variations that follow are enumerated under Response.
 
 | Part | Value | Why |
 | --- | --- | --- |
 | Method | ignored | No method is compared, and no branch depends on one, so `GET`, `POST`, `PATCH` and every other method take the same path through the handler [server (1).js:3-4] |
 | Path | ignored | No path is parsed or matched, so there is no route table and no resource address to resolve [server (1).js:3-4] |
 | Query string | ignored | No query string is parsed, so no parameter can be read and none can change the outcome [server (1).js:3-4] |
-| Headers | ignored | No header is inspected, so authentication headers, `Accept` and every other header carry no meaning and no content negotiation takes place [server (1).js:3-4] |
+| Headers | ignored | No header is inspected by the handler, so authentication headers, `Accept` and every other header make no difference to it, and no content negotiation takes place [server (1).js:3-4]. `Connection` is the sole exception, and it is Node's core `http` layer rather than the handler that acts on it, as the third variation under Response records [server (1).js:3-4] |
 | Body | ignored | No `'data'` listener is attached and nothing parses a request body, so a body is never read [server (1).js:3-4] |
 
 ### Response
 
-For an HTTP/1.1 request, every response that carries a body is the same, and every header in it is a default of Node's core `http` module, because the handler sets neither a status nor a header [server (1).js:4]. Each value below is the one such a client receives:
+For an HTTP/1.1 request that leaves the connection open, every response that carries a body is the same, and every header in it is a default of Node's core `http` module, because the handler sets neither a status nor a header [server (1).js:4]. Each value below is the one such a client receives:
 
 | Part | Value | Why |
 | --- | --- | --- |
 | Status | `200 OK` | No status is set, so Node's default applies [server (1).js:4] |
-| `Date` | the current GMT time | A default header, and the only value that varies from request to request [server (1).js:4] |
+| `Date` | the current GMT time | A default header, and the only value that varies between requests that leave the connection open [server (1).js:4] |
 | `Connection` | `keep-alive` | A default header; the connection is reusable [server (1).js:4] |
 | `Keep-Alive` | `timeout=5` | A default header; the idle timeout in seconds [server (1).js:4] |
 | `Content-Length` | `14` | The measured length of the constant body; a `HEAD` response carries no body, so it carries no `Content-Length` either [server (1).js:4] |
 | `Content-Type` | absent | No header is set, so no media type is declared [server (1).js:4] |
 | Body | `Hello, World!` and a newline | The single string literal in the file, 14 bytes [server (1).js:4] |
 
-Two structural exceptions stand outside that set. The first is `HEAD`: Node's `http` layer answers it with the `200` status and the `Date`, `Connection` and `Keep-Alive` headers, and sends neither `Content-Length` nor the body, because that method asks for the headers only. The second is a request made over HTTP/1.0, which receives `Connection: close` in place of `Connection: keep-alive`, no `Keep-Alive` header and no `Content-Length`, yet still receives the body, delimited by the connection closing rather than by a length. The handler's single `res.end` call is the same for every method [server (1).js:4], and the `HEAD /` exchange under Examples shows the captured result of the first exception.
+Three structural variations stand outside that set, and Node's core `http` layer produces all three rather than the handler. The first is `HEAD`: Node answers it with the `200` status and the `Date`, `Connection` and `Keep-Alive` headers, and sends neither `Content-Length` nor the body, because that method asks for the headers only. The second is a request made over HTTP/1.0, which receives `Connection: close` in place of `Connection: keep-alive`, no `Keep-Alive` header and no `Content-Length`, yet still receives the body, delimited by the connection closing rather than by a length, unless the method is `HEAD`, which receives no body over HTTP/1.0 either. The third is an HTTP/1.1 request that asks for the connection to be closed, by sending `Connection: close` in any letter case and either as the whole value or as one token of a comma-separated list: Node honours that request header even though the handler never inspects one, so the reply carries `Connection: close` and no `Keep-Alive` header while keeping its `Content-Length: 14` and its 14-byte body [server (1).js:3-4]. The first and third combine: a `HEAD` request that also asks for the connection to be closed is answered with `Date` and `Connection: close` alone, the method removing the `Content-Length` and the body while the request header replaces the connection headers [server (1).js:3-4]. The handler's single `res.end` call is the same for every method [server (1).js:4], and the `HEAD /` exchange under Examples shows the captured result of the first variation.
 
 ### Examples
 
-Each exchange below is the output of the command shown above it, captured against a running instance. The `Date` header varies per request and is the only part of the output that changes between requests; the `HEAD` exchange at the end differs structurally rather than varying between requests, sending no `Content-Length` and no body [server (1).js:4].
+Each exchange below is the output of the command shown above it, captured against a running instance. The `Date` header varies per request; none of the commands below sends a `Connection` header, so among these captures `Date` is the only part of the output that changes between them, and a client that sends `Connection: close` receives the third variation described under Response instead. The `HEAD` exchange at the end differs structurally rather than varying between requests, sending no `Content-Length` and no body [server (1).js:4].
 
 `GET /`:
 
