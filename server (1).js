@@ -10,13 +10,15 @@
  * and no exports. Running the file is the only way to use it: importing it starts a
  * long-running listener as a side effect, because `module.exports` is never assigned.
  *
- * The one external dependency is `lodash`, required at module scope on the line below
- * this block.
+ * The one external dependency is `lodash`, required at module scope on the `require` line
+ * below, after the startup-gate comment. Three startup preconditions gate the listener:
+ * a Node.js runtime with CommonJS `require`, a `lodash` resolvable from the script's
+ * directory, and a free TCP port 3000.
  */
 // Startup gate rather than a runtime nicety: this module-scope load runs before anything
 // binds a socket, so an unresolvable lodash aborts the process with
-// `Error: Cannot find module 'lodash'` and exit status 1, before any socket bind. The `_`
-// binding is never referenced again in this file, and the load contributes no behaviour.
+// `Error: Cannot find module 'lodash'` and exit status 1. The `_` binding is never
+// referenced again in this file, and the load contributes no behaviour.
 
 const _ = require('lodash');
 
@@ -39,9 +41,9 @@ const _ = require('lodash');
  * @returns {void}
  */
 require('http').createServer((req, res) => {
-// The only place the response body exists: editing this string literal is the only way to
-// change the body, and it changes the reported length with it - the current 14 bytes
-// become whatever the new literal plus its trailing newline measures.
+  // The only place the response body exists: editing this string literal is the only
+  // way to change the body, and it changes the reported length with it - the current
+  // 14 bytes become whatever the new literal plus its trailing newline measures.
   res.end('Hello, World!\n');
 
 /**
@@ -49,10 +51,12 @@ require('http').createServer((req, res) => {
  * below.
  *
  * It runs once, after the socket has bound, so it is the readiness line: the single
- * signal that the port is held and the service can be called. The URL text in the message
- * names loopback (`127.0.0.1`), although the listener performs a wildcard bind across all
+ * signal that the port is held and the service can be called. The message it prints is
+ * `Server running at http://127.0.0.1:3000/`, and its URL text names loopback
+ * (`127.0.0.1`), although the listener performs a wildcard bind across all
  * interfaces; the log text is informational and does not describe the bound address. The
- * port is the literal `3000`, and it is the whole of the service's addressing.
+ * port is the literal `3000`, and no host is passed to `listen`: the port is the only
+ * address component the code sets.
  *
  * @returns {void}
  */
