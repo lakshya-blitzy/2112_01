@@ -4,7 +4,7 @@
 
 ## Overview
 
-The repository is one source file. `server (1).js` holds five executable lines - 185 bytes of code [server (1).js:1-5] - together with the JSDoc and inline comment blocks that this document explains. It is built on Node's core `http` module only: no framework, no router and no middleware [server (1).js:3]. Every `server (1).js:<line>` citation in this document numbers the original five-line file rather than the annotated file that the comment blocks now make of it - the single exception being the annotated positions recorded in Inline Code Explanations - so a reference cannot drift as those comments grow.
+The repository is one source file. `server (1).js` holds five lines, four of them executable statements and the second one blank; the 185 bytes are those of the whole five-line original, blank line included, and the four executable statements alone measure 184 [server (1).js:1-5]. The file now also carries the JSDoc and inline comment blocks that this document explains. It is built on Node's core `http` module only: no framework, no router and no middleware [server (1).js:3]. Every `server (1).js:<line>` citation in this document numbers the original five-line file rather than the annotated file that the comment blocks now make of it - the single exception being the annotated positions recorded in Inline Code Explanations - so a reference cannot drift as those comments grow.
 
 Everything the service does is fixed by three literals: the port `3000` on a wildcard bind [server (1).js:5], the constant body `Hello, World!` plus a trailing newline, 14 bytes in all [server (1).js:4], and the readiness line written once the socket has bound, `Server running at http://127.0.0.1:3000/` [server (1).js:5].
 
@@ -130,7 +130,7 @@ Every request is accepted and none of it is read [server (1).js:3-4]. The servic
 
 ### Response
 
-Every response that carries a body is the same, and every header in it is a default of Node's core `http` module, because the handler sets neither a status nor a header [server (1).js:4]:
+For an HTTP/1.1 request, every response that carries a body is the same, and every header in it is a default of Node's core `http` module, because the handler sets neither a status nor a header [server (1).js:4]. Each value below is the one such a client receives:
 
 | Part | Value | Why |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Every response that carries a body is the same, and every header in it is a defa
 | `Content-Type` | absent | No header is set, so no media type is declared [server (1).js:4] |
 | Body | `Hello, World!` and a newline | The single string literal in the file, 14 bytes [server (1).js:4] |
 
-The one structural exception is `HEAD`: Node's `http` layer answers it with the `200` status and the `Date`, `Connection` and `Keep-Alive` headers, and sends neither `Content-Length` nor the body, because that method asks for the headers only; the handler's single `res.end` call is the same for every method [server (1).js:4], and the `HEAD /` exchange under Examples shows the captured result.
+Two structural exceptions stand outside that set. The first is `HEAD`: Node's `http` layer answers it with the `200` status and the `Date`, `Connection` and `Keep-Alive` headers, and sends neither `Content-Length` nor the body, because that method asks for the headers only. The second is a request made over HTTP/1.0, which receives `Connection: close` in place of `Connection: keep-alive`, no `Keep-Alive` header and no `Content-Length`, yet still receives the body, delimited by the connection closing rather than by a length. The handler's single `res.end` call is the same for every method [server (1).js:4], and the `HEAD /` exchange under Examples shows the captured result of the first exception.
 
 ### Examples
 
@@ -214,7 +214,7 @@ Keep-Alive: timeout=5
 
 There is no application-level error path. The handler has no branch that could produce a status other than the default `200`, so no other status is producible for any request the catch-all handler receives [server (1).js:4].
 
-That is a statement about the handler, not about the whole service: Node's core `http` layer can answer before the handler is reached, and those responses are Node's rather than the application's. It returns `400 Bad Request` for a request it cannot parse, `431 Request Header Fields Too Large` when the header block exceeds its 16 KB limit, and `408 Request Timeout` when the `headersTimeout` (60 seconds by default) or `requestTimeout` (300 seconds by default) of the server created here expires [server (1).js:3]. It also rejects an oversized chunk extension with `HPE_CHUNK_EXTENSIONS_OVERFLOW`, but that parse error is never written back as a response here: the catch-all handler has already called `res.end` by the time a body is parsed, so a client that sends one receives the `200` with `Content-Length: 14` and the 14-byte body, and then the connection closes with no second status line. The one status line such a client sees is Node's rather than the application's, being the default status `res.end` writes, and the rejection itself stays on the core layer, which closes the socket without answering [server (1).js:4]. None of those rejections is traceable to a line of this file, so a monitor that treats every status other than `200` as an application fault will report Node's own rejections as bugs.
+That is a statement about the handler, not about the whole service: Node's core `http` layer can answer before the handler is reached, and those responses are produced by Node alone, without this application taking part. It returns `400 Bad Request` for a request it cannot parse, `431 Request Header Fields Too Large` when the header block exceeds its 16 KB limit, and `408 Request Timeout` when the `headersTimeout` (60 seconds by default) or `requestTimeout` (300 seconds by default) of the server created here expires [server (1).js:3]. It also rejects an oversized chunk extension with `HPE_CHUNK_EXTENSIONS_OVERFLOW`, and that rejection arrives only after the application has already answered: the catch-all handler has called `res.end` [server (1).js:4] before any chunked body is parsed, so the client first receives the `200` with `Content-Length: 14` and the 14-byte body, which is the application's own response, written by that `res.end` call with Node's default status value. What the core layer does next depends on when the overflow reaches it. When it is detected after that `200` has been sent, the core layer writes a second status line on that same connection, `413 Payload Too Large` with `Connection: close`, which is the core layer's rejection rather than a response the application produced [server (1).js:4], and then closes the connection without reading the rest of the body; a client still sending sees that as a reset. When the oversized extension arrives in the same read as the request head instead, the core layer writes no second status line at all: it resets the connection after that `200`, which a client sees as `ECONNRESET`. None of those rejections is traceable to a line of this file, so a monitor that treats every status other than `200` as an application fault will report Node's own rejections as bugs.
 
 Nothing in the process throttles the traffic that does reach the handler either. The file sets no rate limit, no request-size limit and no per-socket request cap, so sustained load can exhaust a host's sockets or memory even though the handler itself cannot fail [server (1).js:3-5]; resource limits belong to the reverse proxy named in Operational constraints.
 
@@ -338,7 +338,7 @@ Both functions in the file are anonymous arrow expressions passed as call argume
 
 ## Limitations
 
-The service is five executable lines [server (1).js:1-5], so its absences are part of its contract. Each row below is an absence with the evidence for it; none of these capabilities exists.
+The service is five lines, four of them executable statements and the second one blank, 185 bytes in all [server (1).js:1-5], so its absences are part of its contract. Each row below is an absence with the evidence for it; none of these capabilities exists.
 
 | Capability | Status | Evidence |
 | --- | --- | --- |
