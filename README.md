@@ -271,4 +271,3 @@ require('http').createServer(
 ```
 
 [server (1).js:13] hands the port literal `3000` to `listen` with no host argument, which makes the socket a wildcard bind covering every interface the host has rather than loopback only. Because the port is written here as a literal, changing it means editing this line and restarting: no environment variable, argument or configuration file is consulted anywhere in the file. The arrow on [server (1).js:18] is the startup callback, registered for the `'listening'` event, so it runs once, after the kernel has accepted the bind, and writes the one readiness line. The URL in that line is fixed text written in the callback rather than a value read back from the socket, so a reader who changes the port literal on [server (1).js:13] must edit this string as well. The closing `);` on [server (1).js:19] ends the chained expression.
-
