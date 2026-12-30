@@ -1,6 +1,6 @@
 # 2112_01
 
-A single-file CommonJS Node.js HTTP server that answers every request on TCP port 3000 with `Hello, World!`.
+A single-file CommonJS Node.js HTTP server that listens on TCP port 3000 and answers every request the runtime delivers to its request handler with `Hello, World!` [server (1).js:1], [server (1).js:10-12], [server (1).js:13].
 
 ## Project Details
 
@@ -14,11 +14,11 @@ Each value is written exactly as its attachment states it — no rounding, no ca
 
 The brand color is a name only: the attachment supplies the name and nothing further, and this file is plain Markdown rendered by the git host, so there is no theme, stylesheet, badge, heading color or page accent to configure. Besides the table above, the color is used only as the styling keyword on the healthy-path nodes of the flowchart in Deployment Guide.
 
-The maximum number of concurrent sessions is a stated project figure, not a limit this server enforces. Nothing in the file counts, caps or rejects sessions: the request handler never reads the incoming request, `listen` receives a port and nothing else, and no line of the file opens a session store, sets a cookie or reads an environment variable [server (1).js:10-12], [server (1).js:13], [server (1).js:1].
+The maximum number of concurrent sessions is a stated project figure, not a limit this server enforces. Nothing in the file counts, caps or rejects sessions: the request handler never reads the incoming request [server (1).js:10-12], `listen` is called with the port and the startup callback and no host or connection option [server (1).js:13], [server (1).js:18], and no line of the file opens a session store, sets a cookie or reads an environment variable [server (1).js:1-19].
 
 ## Overview
 
-`server (1).js` is the whole program: it opens an HTTP listener on TCP port 3000 and answers every request it receives with the same fixed body, `Hello, World!` followed by a newline, whatever the method, path, query string or request body [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19]. The code lives in that single file at the repository root, with no manifest, no configuration file, no test suite and no other source file beside it.
+`server (1).js` is the whole program: it opens an HTTP listener on TCP port 3000 and answers every request the runtime delivers to its request handler with the same fixed body, `Hello, World!` followed by a newline, whatever the method, path, query string or request body [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19]. The code lives in that single file at the repository root, with no manifest, no configuration file, no test suite and no other source file beside it.
 
 ## Requirements
 
@@ -64,7 +64,7 @@ The repository pins no version. The `require` on [server (1).js:1] runs as soon 
 
 The `--no-save` flag is deliberate. With no manifest in the repository, an install without the flag writes `package.json` and `package-lock.json` beside the source in your copy, and your copy would then declare a version constraint the published repository does not have — at which point the Requirements statement that no manifest exists would no longer describe what you are looking at. With the flag, only `node_modules` appears, and it stays a local install artifact rather than part of the project.
 
-If `lodash` is not resolvable, the process ends before any listener exists: it exits with code 1 and prints
+If `lodash` is not resolvable, the process ends before any listener exists: it exits with code 1 and prints these three identifying lines [server (1).js:1]:
 
 ```plaintext
 Error: Cannot find module 'lodash'
@@ -72,7 +72,7 @@ Require stack:
 - /path/to/server (1).js
 ```
 
-where `/path/to` stands for the directory holding your copy of the file.
+where `/path/to` stands for the directory holding your copy of the file. The block is an excerpt, not the whole output: Node prints its `node:internal/modules/cjs/loader:<line>` throw header above these lines, and the stack frames, the `code: 'MODULE_NOT_FOUND'` and `requireStack` properties and the `Node.js v22.24.0` version line below them.
 
 **Step 3 — start the server.**
 
@@ -106,19 +106,21 @@ This is the success gate: one named command with its exact expected output. If i
 
 ## API Documentation
 
-The server exposes exactly one HTTP interface — a single handler on TCP port 3000 that every request reaches — and the table below is its complete surface.
+The server exposes exactly one HTTP interface — a single request handler on TCP port 3000, which the runtime invokes for every request it delivers to the `'request'` event — and the table below is its complete surface [server (1).js:3], [server (1).js:10-12], [server (1).js:13].
 
 | Property | Value | Evidence |
 |---|---|---|
-| Methods accepted | Any. `GET`, `POST` and every other method reach the same handler, because the request object is never read | [server (1).js:10-12] |
-| Paths accepted | Any. Path, query string and request body are all ignored | [server (1).js:10-12] |
+| Methods accepted | Every method token Node's HTTP parser accepts — `GET`, `POST` and every other registered method — reaches the same request handler, because the request object is never read. `CONNECT` and tokens outside that table are the exceptions, described below | [server (1).js:3], [server (1).js:10-12] |
+| Paths accepted | Any path, query string and request body the parser accepts are all ignored. A request target over the runtime's 16 KiB header limit is answered `431 Request Header Fields Too Large`, and an HTTP/1.1 request with no `Host` header is answered `400 Bad Request`, both by the parser before the handler runs | [server (1).js:10-12] |
 | Port and binding | TCP `3000`, every interface — `listen` is called with a port and no host argument | [server (1).js:13] |
 | Status | `200 OK`, supplied by the runtime because the handler never sets a status | [server (1).js:11] |
 | Response headers | `Date`, `Connection: keep-alive`, `Keep-Alive: timeout=5`, `Content-Length: 14`. No `Content-Type` is set | [server (1).js:11] |
 | Response body | `Hello, World!` followed by a newline — 14 bytes | [server (1).js:11] |
-| Authentication, request parameters, error codes | None exist | [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19] |
+| Authentication, request parameters, handler error responses | None exist. The handler writes no error status; the parser-level `400` and `431` above are the only other statuses | [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19] |
 
-That is the entire surface: one entry, one fixed reply. The file defines no routes, reads no request parameters or body, performs no authentication, sets no content type, emits no JSON and returns no status other than `200`, so there are no further endpoints, parameters, headers or error responses to document [server (1).js:1], [server (1).js:3], [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19].
+Two kinds of request never reach that handler. Node does not deliver `CONNECT` to a `'request'` listener, and the file registers no `'connect'` listener, so the connection is closed without a response [server (1).js:3]. And the parser rejects a request it cannot accept before the handler runs: an unregistered method token, or an HTTP/1.1 request with no `Host` header, is answered `400 Bad Request`, and a request target over the 16 KiB header limit is answered `431 Request Header Fields Too Large` [server (1).js:3], [server (1).js:10-12].
+
+That is the entire surface: one entry, one fixed reply. The file defines no routes, reads no request parameters or body, performs no authentication, sets no content type, emits no JSON and the handler itself returns no status other than `200`, so there are no further endpoints, parameters, headers or error responses to document [server (1).js:1], [server (1).js:3], [server (1).js:10-12], [server (1).js:13], [server (1).js:18-19].
 
 Both examples below were executed against a running instance: `node "server (1).js"` on Node.js `v22.24.0` with lodash `4.18.1` resolvable, then `curl -s -i` against `http://127.0.0.1:3000/`. Each response is reproduced verbatim, including the `Date` value the capture run emitted.
 
@@ -154,7 +156,7 @@ Content-Length: 14
 Hello, World!
 ```
 
-The method, the path, the query string and the body all differed between the two calls, and none of them changed a byte of the reply. The body is 14 bytes because the literal ends in a newline; `curl -s http://127.0.0.1:3000/ | od -c` shows it directly:
+The method, the path, the query string and the body all differed between the two calls, and none of them changed a byte of the reply [server (1).js:10-12]. The body is 14 bytes because the literal ends in a newline [server (1).js:11]; `curl -s http://127.0.0.1:3000/ | od -c` shows it directly:
 
 ```plaintext
 0000000   H   e   l   l   o   ,       W   o   r   l   d   !  \n
@@ -167,24 +169,24 @@ There is no configuration surface to document: the file reads no environment var
 
 **Run command and runtime.** Deploy by running `node "server (1).js"` on Node.js 22.x — verified on `v22.24.0`. There is no build step and no compile step; the only preparation is the dependency install from Step 2 of Setup Instructions, because the `require` on [server (1).js:1] runs before anything else.
 
-**Network binding.** `listen` is called with the port and no host argument [server (1).js:13], so the socket binds every interface the host has rather than loopback alone — the runtime's own conflict message names `:::3000`. The startup line prints a loopback URL; that URL is informational, describing an address a local client can use, and is not the binding.
+**Network binding.** `listen` is called with the port and the startup callback, and no host argument [server (1).js:13], [server (1).js:18], so the socket is a wildcard bind covering every interface the host has rather than loopback alone — the runtime's own conflict message names `:::3000`. The readiness line prints a loopback URL; that URL is informational, describing an address a local client can use, and is not the binding.
 
-**Readiness signal.** The single stdout line
+**Readiness line.** The single stdout line
 
 ```plaintext
 Server running at http://127.0.0.1:3000/
 ```
 
-is emitted only after the socket is listening [server (1).js:18]. Nothing else is ever logged: there is no access log, no error log, no health endpoint and no metrics endpoint.
+is emitted by the startup callback only after the socket is listening [server (1).js:18]. Nothing else is ever logged: there is no access log, no error log, no health endpoint and no metrics endpoint.
 
 **Conditions that prevent startup.** Two conditions stop the process before it serves anything, and each leaves a distinct message:
 
 | Condition | Exact output | Effect |
 |---|---|---|
-| `lodash` is not resolvable | `Error: Cannot find module 'lodash'` followed by a `Require stack:` list naming the server file; exit code 1 | Aborts before the listener is created; no port is opened |
+| `lodash` is not resolvable | `Error: Cannot find module 'lodash'` followed by a `Require stack:` list naming the server file; exit code 1 | Aborts before the listener is created; no port is opened [server (1).js:1] |
 | TCP port 3000 is already bound | `Error: listen EADDRINUSE: address already in use :::3000`, thrown from `listen` [server (1).js:13]; exit code 1 | Aborts at bind time; the readiness line is never printed |
 
-The missing-dependency output is quoted in full under Setup Instructions. The busy-port failure, captured while a first instance held the port, reads
+The identifying lines of the missing-dependency output are quoted as an excerpt under Setup Instructions, which names the loader header above them and the stack frames, properties and version line below them. The busy-port failure, captured while a first instance held the port, reads
 
 ```plaintext
 node:events:497
@@ -219,16 +221,16 @@ flowchart TD
 
 - Exactly one process per host can hold port 3000, because the port is a literal in the source rather than a value the operator supplies [server (1).js:13].
 - No `'error'` listener is attached to the server, so a bind conflict surfaces as an unhandled event that ends the process rather than a failure the code handles [server (1).js:13].
-- No signal handler is registered, so shutdown is whatever the operator or the platform sends and no in-flight response is drained: the file's only module-scope statement is the import [server (1).js:1], and its only listener registration is the port bind [server (1).js:13].
-- No request timeouts, no body-size limits and no connection caps are configured anywhere in the file [server (1).js:10-12], [server (1).js:13].
+- No signal handler is registered, so shutdown is whatever the operator or the platform sends and no in-flight response is drained: the file's two module-scope statements are the import [server (1).js:1] and the chained `createServer`/`listen` expression [server (1).js:3-19], and the only listeners it registers are the `'request'` handler [server (1).js:10-12] and the `'listening'` startup callback [server (1).js:18-19] — neither of them a signal handler.
+- No request timeouts, no body-size limits and no connection caps are configured anywhere in the file [server (1).js:1-19], so the runtime's own `http.Server` defaults are what apply: `requestTimeout` 300 s, `headersTimeout` 60 s, `keepAliveTimeout` 5 s (the `Keep-Alive: timeout=5` header recorded in API Documentation is this default), `timeout` unset, and `maxConnections` and `maxRequestsPerSocket` unlimited. The code itself imposes no request-body size limit.
 - Traffic is cleartext HTTP: the process terminates no TLS and holds no certificate [server (1).js:3], [server (1).js:13].
-- Only the one readiness line is logged [server (1).js:18], so there is nothing else to ship to a log collector.
+- Only the one readiness line, from the startup callback, is logged [server (1).js:18], so there is nothing else to ship to a log collector.
 
 **What this guide does not cover.** The repository holds no container definition, no CI workflow, no hosting or platform manifest, no process-manager configuration, no reverse-proxy or TLS configuration, and no migration or rollback procedure, so none of those is documented here. Provisioning, network exposure, TLS termination, supervision and release rollout are properties of the marshalling layer the platform provides, and this repository describes none of it.
 
 ## Inline Code Explanations
 
-Each excerpt below quotes the executable lines of `server (1).js` exactly as they stand in the annotated file, with its JSDoc comment lines left out; the locator opening each commentary paragraph names the line or lines the excerpt comes from. The annotations inside the source state the contract for a caller, while this walkthrough explains the file itself for a reader meeting it for the first time.
+Each excerpt below quotes the executable lines of `server (1).js` exactly as they stand in the annotated file, with its JSDoc comment lines left out; where the quoted lines are not adjacent in the file, a `// ...` line inside the block marks the gap, and the locator opening each commentary paragraph names the line or lines the excerpt comes from. The annotations inside the source state the contract for a caller, while this walkthrough explains the file itself for a reader meeting it for the first time.
 
 **The dependency import**
 
@@ -242,10 +244,11 @@ const _ = require('lodash');
 
 ```javascript
 require('http').createServer(
+  // ...
   (req, res) => {
 ```
 
-[server (1).js:3] is where the listener comes into existence, and `http` is one of Node's core modules, shipped with the runtime and never part of any install step. `http.createServer` returns an `http.Server` object, and the arrow on [server (1).js:10] is registered as its request listener: the runtime calls it once for each inbound request, passing the request object and the response object. Nothing else registers a listener and nothing reads the request, which is why the handler's behaviour cannot vary from one request to the next.
+[server (1).js:3] is where the listener comes into existence, and `http` is one of Node's core modules, shipped with the runtime and never part of any install step. `http.createServer` returns an `http.Server` object, and the arrow on [server (1).js:10] is registered as its `'request'` listener: the runtime calls it once for each request the parser delivers to that event, passing the request object and the response object. The only other listener the file registers is the `'listening'` startup callback on [server (1).js:18], which writes the readiness line and takes no part in handling a request; nothing reads the request, which is why the handler's behaviour cannot vary from one request to the next.
 
 **The response body**
 
@@ -260,9 +263,10 @@ require('http').createServer(
 
 ```javascript
 ).listen(3000,
+  // ...
   () => console.log('Server running at http://127.0.0.1:3000/')
 );
 ```
 
-[server (1).js:13] hands the port literal `3000` to `listen` with no host argument, which makes the socket bind every interface the host has rather than loopback only. Because the port is written here as a literal, changing it means editing this line and restarting: no environment variable, argument or configuration file is consulted anywhere in the file. The arrow on [server (1).js:18] is registered for the `'listening'` event, so it runs once, after the kernel has accepted the bind, and writes the one readiness line; the URL it prints is informational, an address a local client can use, and does not describe the wildcard bind. The closing `);` on [server (1).js:19] ends the chained expression.
+[server (1).js:13] hands the port literal `3000` to `listen` with no host argument, which makes the socket a wildcard bind covering every interface the host has rather than loopback only. Because the port is written here as a literal, changing it means editing this line and restarting: no environment variable, argument or configuration file is consulted anywhere in the file. The arrow on [server (1).js:18] is the startup callback, registered for the `'listening'` event, so it runs once, after the kernel has accepted the bind, and writes the one readiness line. The URL in that line is fixed text written in the callback rather than a value read back from the socket, so a reader who changes the port literal on [server (1).js:13] must edit this string as well. The closing `);` on [server (1).js:19] ends the chained expression.
 
